@@ -1,0 +1,833 @@
+--[[
+    Simple UI Library
+    Based on Octohook but simplified
+    Ready to copy, paste, and execute
+]]
+
+-- Variables
+local InputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local CoreGui = game:GetService("CoreGui")
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
+local Camera = workspace.CurrentCamera
+
+-- Library table
+local Library = {
+    Flags = {},
+    Connections = {},
+    OpenElements = {},
+    Theme = {
+        Background = Color3.fromRGB(20, 20, 25),
+        Surface = Color3.fromRGB(30, 30, 35),
+        Accent = Color3.fromRGB(19, 128, 225),
+        Text = Color3.fromRGB(245, 245, 245),
+        TextDim = Color3.fromRGB(145, 145, 145),
+        Border = Color3.fromRGB(10, 10, 15),
+    },
+    TweenSpeed = 0.3,
+    DraggingSpeed = 0.05,
+}
+
+-- Helper functions
+local function Create(className, properties)
+    local obj = Instance.new(className)
+    for prop, value in pairs(properties) do
+        obj[prop] = value
+    end
+    return obj
+end
+
+local function Tween(obj, properties, speed)
+    local tween = TweenService:Create(obj, TweenInfo.new(speed or Library.TweenSpeed, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), properties)
+    tween:Play()
+    return tween
+end
+
+function Library:GetTransparency(obj)
+    if obj:IsA("Frame") then
+        return "BackgroundTransparency"
+    elseif obj:IsA("TextLabel") or obj:IsA("TextButton") then
+        return "TextTransparency", "BackgroundTransparency"
+    elseif obj:IsA("ScrollingFrame") then
+        return "BackgroundTransparency", "ScrollBarImageTransparency"
+    end
+    return nil
+end
+
+function Library:Fade(obj, prop, visible, speed)
+    local old = obj[prop]
+    obj[prop] = visible and 1 or old
+    local tween = Tween(obj, {[prop] = visible and old or 1}, speed or Library.TweenSpeed)
+    tween.Completed:Connect(function()
+        if not visible then
+            obj[prop] = old
+        end
+    end)
+    return tween
+end
+
+function Library:Hovering(obj)
+    local pos = obj.AbsolutePosition
+    local size = obj.AbsoluteSize
+    return Mouse.X >= pos.X and Mouse.X <= pos.X + size.X and
+           Mouse.Y >= pos.Y and Mouse.Y <= pos.Y + size.Y
+end
+
+function Library:Draggify(frame)
+    local dragging = false
+    local dragStart, startPos
+    
+    frame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+        end
+    end)
+    
+    frame.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end)
+    
+    InputService.InputChanged:Connect(function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local delta = input.Position - dragStart
+            Tween(frame, {
+                Position = UDim2.new(
+                    startPos.X.Scale,
+                    math.clamp(startPos.X.Offset + delta.X, 0, Camera.ViewportSize.X - frame.AbsoluteSize.X),
+                    startPos.Y.Scale,
+                    math.clamp(startPos.Y.Offset + delta.Y, 0, Camera.ViewportSize.Y - frame.AbsoluteSize.Y)
+                )
+            }, Library.DraggingSpeed)
+        end
+    end)
+end
+
+function Library:CloseElements()
+    for _, element in pairs(Library.OpenElements) do
+        if element.Close then
+            element.Close()
+        end
+    end
+    Library.OpenElements = {}
+end
+
+-- Main Window
+function Library:Window(name)
+    local gui = Create("ScreenGui", {
+        Parent = CoreGui,
+        IgnoreGuiInset = true,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    })
+    
+    local window = Create("Frame", {
+        Parent = gui,
+        Size = UDim2.new(0, 500, 0, 600),
+        Position = UDim2.new(0.5, -250, 0.5, -300),
+        BackgroundColor3 = Library.Theme.Border,
+        BorderSizePixel = 0,
+        ClipsDescendants = true,
+    })
+    
+    local inner = Create("Frame", {
+        Parent = window,
+        Size = UDim2.new(1, -2, 1, -2),
+        Position = UDim2.new(0, 1, 0, 1),
+        BackgroundColor3 = Library.Theme.Surface,
+        BorderSizePixel = 0,
+    })
+    
+    local content = Create("Frame", {
+        Parent = inner,
+        Size = UDim2.new(1, -4, 1, -4),
+        Position = UDim2.new(0, 2, 0, 2),
+        BackgroundColor3 = Library.Theme.Background,
+        BorderSizePixel = 0,
+    })
+    
+    local titleBar = Create("Frame", {
+        Parent = content,
+        Size = UDim2.new(1, 0, 0, 35),
+        BackgroundTransparency = 1,
+    })
+    
+    local title = Create("TextLabel", {
+        Parent = titleBar,
+        Text = name or "Window",
+        TextColor3 = Library.Theme.Text,
+        TextSize = 14,
+        FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json"),
+        BackgroundTransparency = 1,
+        Position = UDim2.new(0, 10, 0, 8),
+        Size = UDim2.new(0, 200, 0, 20),
+        TextXAlignment = Enum.TextXAlignment.Left,
+    })
+    
+    local tabBar = Create("Frame", {
+        Parent = content,
+        Size = UDim2.new(1, 0, 0, 35),
+        Position = UDim2.new(0, 0, 0, 35),
+        BackgroundColor3 = Library.Theme.Surface,
+    })
+    
+    local tabContainer = Create("Frame", {
+        Parent = content,
+        Size = UDim2.new(1, -20, 1, -85),
+        Position = UDim2.new(0, 10, 0, 75),
+        BackgroundTransparency = 1,
+    })
+    
+    local tabs = {}
+    local currentTab = nil
+    
+    Library:Draggify(window)
+    
+    local windowObj = {
+        gui = gui,
+        window = window,
+        tabBar = tabBar,
+        tabContainer = tabContainer,
+        tabs = tabs,
+        currentTab = currentTab,
+    }
+    
+    function windowObj:Tab(tabName)
+        local button = Create("TextButton", {
+            Parent = tabBar,
+            Text = tabName,
+            TextColor3 = Library.Theme.TextDim,
+            TextSize = 13,
+            FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json"),
+            BackgroundColor3 = Library.Theme.Surface,
+            BorderSizePixel = 0,
+            Size = UDim2.new(0, 80, 1, 0),
+            AutoButtonColor = false,
+        })
+        
+        local frame = Create("Frame", {
+            Parent = tabContainer,
+            Size = UDim2.new(1, 0, 1, 0),
+            BackgroundTransparency = 1,
+            Visible = false,
+        })
+        
+        local scroll = Create("ScrollingFrame", {
+            Parent = frame,
+            Size = UDim2.new(1, 0, 1, 0),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            CanvasSize = UDim2.new(0, 0, 0, 0),
+            ScrollBarThickness = 4,
+            ScrollBarImageColor3 = Library.Theme.Accent,
+        })
+        
+        local layout = Create("UIListLayout", {
+            Parent = scroll,
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Padding = UDim.new(0, 5),
+        })
+        
+        layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+            scroll.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y)
+        end)
+        
+        local tabObj = {
+            frame = frame,
+            scroll = scroll,
+            layout = layout,
+            button = button,
+        }
+        
+        function tabObj:Section(sectionName)
+            local section = Create("Frame", {
+                Parent = scroll,
+                Size = UDim2.new(1, 0, 0, 0),
+                BackgroundColor3 = Library.Theme.Border,
+                BorderSizePixel = 0,
+                AutomaticSize = Enum.AutomaticSize.Y,
+            })
+            
+            local sectionInner = Create("Frame", {
+                Parent = section,
+                Size = UDim2.new(1, -2, 1, -2),
+                Position = UDim2.new(0, 1, 0, 1),
+                BackgroundColor3 = Library.Theme.Surface,
+                BorderSizePixel = 0,
+                AutomaticSize = Enum.AutomaticSize.Y,
+            })
+            
+            local sectionBg = Create("Frame", {
+                Parent = sectionInner,
+                Size = UDim2.new(1, -2, 1, -2),
+                Position = UDim2.new(0, 1, 0, 1),
+                BackgroundColor3 = Library.Theme.Background,
+                BorderSizePixel = 0,
+                AutomaticSize = Enum.AutomaticSize.Y,
+            })
+            
+            local sectionTitle = Create("TextLabel", {
+                Parent = sectionBg,
+                Text = sectionName,
+                TextColor3 = Library.Theme.Text,
+                TextSize = 13,
+                FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json"),
+                BackgroundTransparency = 1,
+                Position = UDim2.new(0, 10, 0, 8),
+                Size = UDim2.new(1, -20, 0, 20),
+                TextXAlignment = Enum.TextXAlignment.Left,
+            })
+            
+            local sectionContent = Create("Frame", {
+                Parent = sectionBg,
+                Position = UDim2.new(0, 10, 0, 35),
+                Size = UDim2.new(1, -20, 0, 0),
+                BackgroundTransparency = 1,
+                AutomaticSize = Enum.AutomaticSize.Y,
+            })
+            
+            local contentLayout = Create("UIListLayout", {
+                Parent = sectionContent,
+                SortOrder = Enum.SortOrder.LayoutOrder,
+                Padding = UDim.new(0, 8),
+            })
+            
+            local sectionObj = {
+                content = sectionContent,
+                layout = contentLayout,
+            }
+            
+            function sectionObj:Toggle(props)
+                local toggleFrame = Create("Frame", {
+                    Parent = sectionContent,
+                    Size = UDim2.new(1, 0, 0, 25),
+                    BackgroundTransparency = 1,
+                })
+                
+                local button = Create("TextButton", {
+                    Parent = toggleFrame,
+                    Size = UDim2.new(0, 20, 0, 20),
+                    Position = UDim2.new(0, 0, 0, 2),
+                    BackgroundColor3 = Library.Theme.Border,
+                    BorderSizePixel = 0,
+                    AutoButtonColor = false,
+                })
+                
+                local check = Create("Frame", {
+                    Parent = button,
+                    Size = UDim2.new(1, -4, 1, -4),
+                    Position = UDim2.new(0, 2, 0, 2),
+                    BackgroundColor3 = Library.Theme.Accent,
+                    BackgroundTransparency = 1,
+                })
+                
+                local label = Create("TextLabel", {
+                    Parent = toggleFrame,
+                    Text = props.Name,
+                    TextColor3 = Library.Theme.TextDim,
+                    TextSize = 12,
+                    FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json"),
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(0, 30, 0, 4),
+                    Size = UDim2.new(1, -30, 0, 20),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                })
+                
+                local enabled = props.Default or false
+                local callback = props.Callback or function() end
+                local flag = props.Flag or props.Name
+                
+                local function update()
+                    local transparency = enabled and 0 or 1
+                    Tween(check, {BackgroundTransparency = transparency})
+                    Tween(label, {TextColor3 = enabled and Library.Theme.Text or Library.Theme.TextDim})
+                    callback(enabled)
+                    Library.Flags[flag] = enabled
+                end
+                
+                button.MouseButton1Click:Connect(function()
+                    enabled = not enabled
+                    update()
+                end)
+                
+                update()
+                
+                local toggleObj = {
+                    set = function(value)
+                        enabled = value
+                        update()
+                    end,
+                    get = function() return enabled end,
+                }
+                
+                function toggleObj:Colorpicker(colorProps)
+                    -- Simple color picker
+                    local pickerFrame = Create("Frame", {
+                        Parent = sectionContent,
+                        Size = UDim2.new(1, 0, 0, 25),
+                        BackgroundTransparency = 1,
+                        Visible = false,
+                    })
+                    
+                    local pickerButton = Create("TextButton", {
+                        Parent = pickerFrame,
+                        Text = "Color",
+                        TextColor3 = Library.Theme.Text,
+                        TextSize = 12,
+                        BackgroundColor3 = Library.Theme.Border,
+                        Size = UDim2.new(0, 50, 0, 20),
+                        Position = UDim2.new(1, -60, 0, 2),
+                        AutoButtonColor = false,
+                    })
+                    
+                    local colorDisplay = Create("Frame", {
+                        Parent = pickerButton,
+                        Size = UDim2.new(0, 16, 0, 16),
+                        Position = UDim2.new(0, 5, 0, 2),
+                        BackgroundColor3 = colorProps.Color or Library.Theme.Accent,
+                        BorderSizePixel = 0,
+                    })
+                    
+                    local colorLabel = Create("TextLabel", {
+                        Parent = pickerFrame,
+                        Text = colorProps.Name or "Color",
+                        TextColor3 = Library.Theme.TextDim,
+                        TextSize = 12,
+                        BackgroundTransparency = 1,
+                        Position = UDim2.new(0, 30, 0, 4),
+                        Size = UDim2.new(1, -90, 0, 20),
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                    })
+                    
+                    local color = colorProps.Color or Library.Theme.Accent
+                    local colorCallback = colorProps.Callback or function() end
+                    local colorFlag = colorProps.Flag or (props.Name .. "_Color")
+                    
+                    pickerButton.MouseButton1Click:Connect(function()
+                        -- Simple color picker placeholder
+                        -- In a real implementation, you'd have a proper color picker
+                        color = Color3.fromRGB(math.random(0, 255), math.random(0, 255), math.random(0, 255))
+                        colorDisplay.BackgroundColor3 = color
+                        colorCallback(color)
+                        Library.Flags[colorFlag] = color
+                    end)
+                    
+                    return pickerFrame
+                end
+                
+                function toggleObj:Keybind(keyProps)
+                    local keyFrame = Create("Frame", {
+                        Parent = sectionContent,
+                        Size = UDim2.new(1, 0, 0, 25),
+                        BackgroundTransparency = 1,
+                        Visible = false,
+                    })
+                    
+                    local keyButton = Create("TextButton", {
+                        Parent = keyFrame,
+                        Text = "[NONE]",
+                        TextColor3 = Library.Theme.Text,
+                        TextSize = 12,
+                        BackgroundColor3 = Library.Theme.Border,
+                        Size = UDim2.new(0, 80, 0, 20),
+                        Position = UDim2.new(1, -90, 0, 2),
+                        AutoButtonColor = false,
+                    })
+                    
+                    local keyLabel = Create("TextLabel", {
+                        Parent = keyFrame,
+                        Text = keyProps.Name or "Keybind",
+                        TextColor3 = Library.Theme.TextDim,
+                        TextSize = 12,
+                        BackgroundTransparency = 1,
+                        Position = UDim2.new(0, 30, 0, 4),
+                        Size = UDim2.new(1, -120, 0, 20),
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                    })
+                    
+                    local key = keyProps.Key or Enum.KeyCode.None
+                    local mode = keyProps.Mode or "Toggle"
+                    local active = keyProps.Default or false
+                    local binding = false
+                    local callback = keyProps.Callback or function() end
+                    
+                    keyButton.MouseButton1Click:Connect(function()
+                        binding = true
+                        keyButton.Text = "..."
+                        
+                        local connection
+                        connection = InputService.InputBegan:Connect(function(input, gameProcessed)
+                            if not binding or gameProcessed then return end
+                            
+                            if input.UserInputType == Enum.UserInputType.Keyboard then
+                                key = input.KeyCode
+                                keyButton.Text = "[" .. tostring(key.Name) .. "]"
+                                binding = false
+                                connection:Disconnect()
+                            end
+                        end)
+                    end)
+                    
+                    local function update()
+                        if mode == "Toggle" and active then
+                            callback(true)
+                        elseif mode == "Hold" then
+                            callback(active)
+                        end
+                    end
+                    
+                    InputService.InputBegan:Connect(function(input, gameProcessed)
+                        if gameProcessed or binding then return end
+                        if input.KeyCode == key then
+                            if mode == "Toggle" then
+                                active = not active
+                                update()
+                            elseif mode == "Hold" then
+                                active = true
+                                callback(true)
+                            end
+                        end
+                    end)
+                    
+                    InputService.InputEnded:Connect(function(input)
+                        if input.KeyCode == key and mode == "Hold" then
+                            active = false
+                            callback(false)
+                        end
+                    end)
+                    
+                    return keyFrame
+                end
+                
+                return toggleObj
+            end
+            
+            function sectionObj:Slider(props)
+                local sliderFrame = Create("Frame", {
+                    Parent = sectionContent,
+                    Size = UDim2.new(1, 0, 0, 45),
+                    BackgroundTransparency = 1,
+                })
+                
+                local label = Create("TextLabel", {
+                    Parent = sliderFrame,
+                    Text = props.Name,
+                    TextColor3 = Library.Theme.TextDim,
+                    TextSize = 12,
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(0, 0, 0, 0),
+                    Size = UDim2.new(1, 0, 0, 20),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                })
+                
+                local valueLabel = Create("TextLabel", {
+                    Parent = sliderFrame,
+                    Text = tostring(props.Default or props.Min or 0),
+                    TextColor3 = Library.Theme.Text,
+                    TextSize = 12,
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(1, -50, 0, 0),
+                    Size = UDim2.new(0, 50, 0, 20),
+                    TextXAlignment = Enum.TextXAlignment.Right,
+                })
+                
+                local track = Create("Frame", {
+                    Parent = sliderFrame,
+                    Position = UDim2.new(0, 0, 0, 25),
+                    Size = UDim2.new(1, 0, 0, 4),
+                    BackgroundColor3 = Library.Theme.Border,
+                    BorderSizePixel = 0,
+                })
+                
+                local fill = Create("Frame", {
+                    Parent = track,
+                    Size = UDim2.new(0, 0, 1, 0),
+                    BackgroundColor3 = Library.Theme.Accent,
+                    BorderSizePixel = 0,
+                })
+                
+                local knob = Create("TextButton", {
+                    Parent = track,
+                    Size = UDim2.new(0, 12, 0, 12),
+                    Position = UDim2.new(0, -6, 0.5, -6),
+                    BackgroundColor3 = Library.Theme.Text,
+                    BorderSizePixel = 0,
+                    AutoButtonColor = false,
+                })
+                
+                local min = props.Min or 0
+                local max = props.Max or 100
+                local decimal = props.Decimal or 1
+                local value = props.Default or min
+                local callback = props.Callback or function() end
+                local flag = props.Flag or props.Name
+                local dragging = false
+                
+                local function updateSlider(val)
+                    value = math.clamp(val, min, max)
+                    value = math.floor(value / decimal) * decimal
+                    local percent = (value - min) / (max - min)
+                    fill.Size = UDim2.new(percent, 0, 1, 0)
+                    knob.Position = UDim2.new(percent, -6, 0.5, -6)
+                    valueLabel.Text = tostring(value) .. (props.Suffix or "")
+                    callback(value)
+                    Library.Flags[flag] = value
+                end
+                
+                knob.MouseButton1Down:Connect(function()
+                    dragging = true
+                end)
+                
+                InputService.InputEnded:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                        dragging = false
+                    end
+                end)
+                
+                InputService.InputChanged:Connect(function(input)
+                    if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+                        local percent = (input.Position.X - track.AbsolutePosition.X) / track.AbsoluteSize.X
+                        local newVal = min + (max - min) * math.clamp(percent, 0, 1)
+                        updateSlider(newVal)
+                    end
+                end)
+                
+                updateSlider(value)
+                
+                return sliderFrame
+            end
+            
+            function sectionObj:Dropdown(props)
+                local dropdownFrame = Create("Frame", {
+                    Parent = sectionContent,
+                    Size = UDim2.new(1, 0, 0, 45),
+                    BackgroundTransparency = 1,
+                })
+                
+                local label = Create("TextLabel", {
+                    Parent = dropdownFrame,
+                    Text = props.Name,
+                    TextColor3 = Library.Theme.TextDim,
+                    TextSize = 12,
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(0, 0, 0, 0),
+                    Size = UDim2.new(1, 0, 0, 20),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                })
+                
+                local button = Create("TextButton", {
+                    Parent = dropdownFrame,
+                    Position = UDim2.new(0, 0, 0, 22),
+                    Size = UDim2.new(1, 0, 0, 23),
+                    BackgroundColor3 = Library.Theme.Border,
+                    Text = props.Default or "Select",
+                    TextColor3 = Library.Theme.Text,
+                    TextSize = 12,
+                    AutoButtonColor = false,
+                })
+                
+                local dropdownList = Create("Frame", {
+                    Parent = Library.gui or gui,
+                    Size = UDim2.new(0, 200, 0, 0),
+                    BackgroundColor3 = Library.Theme.Border,
+                    Visible = false,
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                    ZIndex = 10,
+                })
+                
+                local listInner = Create("Frame", {
+                    Parent = dropdownList,
+                    Size = UDim2.new(1, -2, 1, -2),
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BackgroundColor3 = Library.Theme.Surface,
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                })
+                
+                local listBg = Create("Frame", {
+                    Parent = listInner,
+                    Size = UDim2.new(1, -2, 1, -2),
+                    Position = UDim2.new(0, 1, 0, 1),
+                    BackgroundColor3 = Library.Theme.Background,
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                })
+                
+                local listLayout = Create("UIListLayout", {
+                    Parent = listBg,
+                    SortOrder = Enum.SortOrder.LayoutOrder,
+                    Padding = UDim.new(0, 2),
+                })
+                
+                local options = props.Options or {}
+                local multi = props.Multi or false
+                local selected = {}
+                local callback = props.Callback or function() end
+                local flag = props.Flag or props.Name
+                local open = false
+                
+                if not multi then
+                    selected[1] = props.Default or options[1]
+                    button.Text = selected[1]
+                end
+                
+                local function updateButton()
+                    if multi then
+                        button.Text = #selected > 0 and table.concat(selected, ", ") or "None"
+                    else
+                        button.Text = selected[1] or "None"
+                    end
+                    callback(selected)
+                    Library.Flags[flag] = multi and selected or selected[1]
+                end
+                
+                for _, option in ipairs(options) do
+                    local optButton = Create("TextButton", {
+                        Parent = listBg,
+                        Text = option,
+                        TextColor3 = Library.Theme.TextDim,
+                        TextSize = 12,
+                        BackgroundColor3 = Library.Theme.Surface,
+                        Size = UDim2.new(1, 0, 0, 25),
+                        AutoButtonColor = false,
+                    })
+                    
+                    optButton.MouseButton1Click:Connect(function()
+                        if multi then
+                            local index = table.find(selected, option)
+                            if index then
+                                table.remove(selected, index)
+                            else
+                                table.insert(selected, option)
+                            end
+                        else
+                            selected[1] = option
+                            open = false
+                            dropdownList.Visible = false
+                        end
+                        updateButton()
+                    end)
+                end
+                
+                button.MouseButton1Click:Connect(function()
+                    open = not open
+                    dropdownList.Visible = open
+                    if open then
+                        dropdownList.Position = UDim2.new(0, button.AbsolutePosition.X, 0, button.AbsolutePosition.Y + button.AbsoluteSize.Y)
+                        Library.OpenElements[flag] = {
+                            Close = function()
+                                open = false
+                                dropdownList.Visible = false
+                            end
+                        }
+                    end
+                end)
+                
+                InputService.InputBegan:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 and open then
+                        if not Library:Hovering(dropdownList) and not Library:Hovering(button) then
+                            open = false
+                            dropdownList.Visible = false
+                        end
+                    end
+                end)
+                
+                updateButton()
+                
+                return dropdownFrame
+            end
+            
+            function sectionObj:Button(props)
+                local button = Create("TextButton", {
+                    Parent = sectionContent,
+                    Text = props.Name,
+                    TextColor3 = Library.Theme.Text,
+                    TextSize = 12,
+                    BackgroundColor3 = Library.Theme.Border,
+                    Size = UDim2.new(1, 0, 0, 30),
+                    AutoButtonColor = false,
+                })
+                
+                button.MouseButton1Click:Connect(function()
+                    if props.Callback then
+                        props.Callback()
+                    end
+                end)
+                
+                return button
+            end
+            
+            function sectionObj:Textbox(props)
+                local textboxFrame = Create("Frame", {
+                    Parent = sectionContent,
+                    Size = UDim2.new(1, 0, 0, 45),
+                    BackgroundTransparency = 1,
+                })
+                
+                local label = Create("TextLabel", {
+                    Parent = textboxFrame,
+                    Text = props.Name,
+                    TextColor3 = Library.Theme.TextDim,
+                    TextSize = 12,
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(0, 0, 0, 0),
+                    Size = UDim2.new(1, 0, 0, 20),
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                })
+                
+                local box = Create("TextBox", {
+                    Parent = textboxFrame,
+                    Position = UDim2.new(0, 0, 0, 22),
+                    Size = UDim2.new(1, 0, 0, 23),
+                    BackgroundColor3 = Library.Theme.Border,
+                    Text = props.Default or "",
+                    TextColor3 = Library.Theme.Text,
+                    TextSize = 12,
+                    PlaceholderText = props.Placeholder or "Type here...",
+                    PlaceholderColor3 = Library.Theme.TextDim,
+                })
+                
+                local callback = props.Callback or function() end
+                local flag = props.Flag or props.Name
+                
+                box.FocusLost:Connect(function()
+                    callback(box.Text)
+                    Library.Flags[flag] = box.Text
+                end)
+                
+                return textboxFrame
+            end
+            
+            return sectionObj
+        end
+        
+        button.MouseButton1Click:Connect(function()
+            if currentTab then
+                currentTab.frame.Visible = false
+                currentTab.button.TextColor3 = Library.Theme.TextDim
+            end
+            frame.Visible = true
+            button.TextColor3 = Library.Theme.Text
+            currentTab = tabObj
+        end)
+        
+        return tabObj
+    end
+    
+    function windowObj:SetVisible(visible)
+        local transparency = visible and 0 or 1
+        for _, obj in ipairs(gui:GetDescendants()) do
+            if obj:IsA("GuiObject") then
+                Tween(obj, {BackgroundTransparency = transparency, TextTransparency = transparency, ImageTransparency = transparency}, 0.2)
+            end
+        end
+        gui.Enabled = visible
+    end
+    
+    return windowObj
+end
+
+-- Return the library
+return Library
